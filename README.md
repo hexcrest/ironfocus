@@ -1,93 +1,141 @@
+<div align="center">
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" width="112" height="112" alt="IronFocus Icon" />
+
 # IronFocus
 
 **Strict Focus Lockdown & 4-Level Cascading Goal Tracker for Android**
 
-[![Download Release APK](https://img.shields.io/badge/Releases-Download%20IronFocus.apk-F59E0B?style=for-the-badge&logo=android)](https://github.com/subranova/ironfocus/releases/latest)
-[![Android 9+](https://img.shields.io/badge/Android-9.0%2B%20(API%2028--35)-10B981?style=for-the-badge)](https://github.com/subranova/ironfocus)
-[![Kotlin & Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin)](https://github.com/subranova/ironfocus)
+[![Release](https://img.shields.io/github/v/release/subranova/ironfocus?style=flat-square&logo=github&label=Release&color=F59E0B)](https://github.com/subranova/ironfocus/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-IronFocus.apk-F59E0B?style=flat-square&logo=android&logoColor=white)](https://github.com/subranova/ironfocus/releases/latest)
+[![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028--35)-10B981?style=flat-square&logo=android&logoColor=white)](https://github.com/subranova/ironfocus)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://github.com/subranova/ironfocus)
+[![Architecture](https://img.shields.io/badge/Architecture-MVVM%20%2B%20Hilt%20%2B%20Room-38BDF8?style=flat-square)](https://github.com/subranova/ironfocus)
 
-IronFocus is an OLED-dark native Android productivity application (`com.ironfocus.app`) built with **Kotlin** and **Jetpack Compose** that pairs a **4-level cascading goal hierarchy** with an **un-dismissible strict phone lockdown**—while ensuring **incoming phone calls always remain reachable**.
+<p>
+  <a href="#-download-prebuilt-apk">Download APK</a> •
+  <a href="#-core-features">Features</a> •
+  <a href="#-tech-stack--architecture">Architecture</a> •
+  <a href="#-permissions-explained">Permissions</a> •
+  <a href="#-build-from-source">Build from Source</a>
+</p>
 
----
-
-## Download Prebuilt APK
-
-Download the signed universal **`IronFocus.apk`** directly from the **[GitHub Releases](https://github.com/subranova/ironfocus/releases/latest)** page.
-
-- **Version:** `1.0.1` (Build `2`)
-- **Compatibility:** Android 9.0 Pie (API 28) – Android 15 (API 35)
-- **ABIs:** Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
-- **APK Size:** `44,456,534` bytes (~42.4 MB)
-- **SHA-256 (`IronFocus.apk`):**
-  ```text
-  712EC351A861ABDF4E7338C81CC4752B388F28E0A3412D5C281F44A836BD429C
-  ```
+</div>
 
 ---
 
-## Features
-
-### 1. 4-Level Cascading Goal & Progress Tracker
-- **Goal Hierarchy:** **Yearly Goals** → **Monthly Milestones** → **Weekly Sprints** → **Daily Tasks**
-- **Automatic Rollup:** Completing, adding, or removing Daily Tasks recalculates progress percentages upward across Week, Month, and Year in real time.
-- **Dashboard Rings:** Four animated circular progress rings showing live completion for **Today**, **This Week**, **This Month**, and **This Year**.
-- **Interactive Task List:** Swipe right to complete, swipe left to delete, set priority tags (`High`, `Medium`, `Low`), and launch a task-linked **Lock & Focus** session in one tap.
-
-### 2. Strict Phone Lockdown (Incoming Calls Allowed)
-- **One-Tap Lock Launcher:** Quick preset chips (`15m`, `30m`, `1h`, `2h`, `4h`) plus a custom hours/minutes picker.
-- **Total Lockdown Overlay:** Full-screen OLED-black `WindowManager` (`TYPE_APPLICATION_OVERLAY`) `ComposeView` with immersive sticky mode, paired with an `AccessibilityService` guard blocking Back, Home, Recents, Notification Shade pull-down, Settings, and other apps.
-- **Incoming Calls Exception:** Monitors `TelephonyCallback.CallStateListener` (API 31+) and `PhoneStateListener` (API 28–30). When `CALL_STATE_RINGING` or `CALL_STATE_OFFHOOK` occurs, the overlay hides automatically (`View.GONE`) so native call screens work normally, and immediately re-engages (`View.VISIBLE`) on `CALL_STATE_IDLE`.
-- **Anti-Cheat Monotonic Timer:** Uses `SystemClock.elapsedRealtime()` so changing system date/time cannot bypass the lock.
-- **Reboot Survival:** Direct-Boot aware (`LOCKED_BOOT_COMPLETED` / `BOOT_COMPLETED`) state stored in Device-Protected Storage re-locks immediately if the phone is restarted mid-session.
-- **High-Friction Emergency Exit:** Hidden emergency unlock requiring either a continuous **60-second press-and-hold** without lifting your finger or typing a randomized **40-character passkey** (paste blocked).
-
-### 3. Smart Productivity Tools
-- **Task-Linked Focus Sessions:** Logs focused minutes to the linked task and optionally auto-completes it upon timer completion.
-- **Recurring Auto-Lock Schedules:** Daily/weekly focus or sleep windows scheduled via `AlarmManager.setExactAndAllowWhileIdle()`.
-- **Emergency App Whitelist:** Defaults to **Calls Only** (locked against edits during active sessions), with an option to whitelist up to **2 utility apps** (e.g., Calculator).
-- **Focus Analytics:** Tracks total hours locked, completed sessions, blocked distraction attempts, active/best streaks, 7-day focus bar chart, and a scrollable 364-day yearly contribution heatmap.
-- **Guided Permission Wizard:** First-launch onboarding with one-tap links to Overlay, Accessibility, Phone State, Battery Optimization, Notifications, and Device Admin settings.
+**IronFocus** (`com.ironfocus.app`) is an OLED-dark native Android productivity app built with **Kotlin** and **Jetpack Compose**. It combines a **4-level cascading goal system** with an **un-dismissible strict phone lockdown**—blocking distracting apps, Settings, and notification shade while keeping **incoming phone calls reachable at all times**.
 
 ---
 
-## Tech Stack & Architecture
-- **Language & UI:** Kotlin 2.0, Jetpack Compose (Material 3 OLED Dark Theme)
-- **Architecture:** MVVM + Clean Architecture (`data`, `domain`, `di`, `service`, `receiver`, `ui`)
-- **DI & Persistence:** Hilt, Room Database, Jetpack DataStore, Device-Protected Storage, Coroutines & `StateFlow`
+## 📦 Download Prebuilt APK
+
+> [!TIP]
+> Grab the signed universal **`IronFocus.apk`** from **[GitHub Releases](https://github.com/subranova/ironfocus/releases/latest)** — one APK runs on any Android 9+ device (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
+
+| Property | Value |
+| :--- | :--- |
+| **Artifact** | `IronFocus.apk` (`v1.0.1`, Build `2`) |
+| **Android Compatibility** | Android 9.0 Pie (API 28) → Android 15 (API 35) |
+| **Supported ABIs** | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
+| **File Size** | `44,456,534` bytes (~42.4 MB) |
+| **SHA-256** | `712EC351A861ABDF4E7338C81CC4752B388F28E0A3412D5C281F44A836BD429C` |
 
 ---
 
-## Permissions Explained
+## ✨ Core Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🎯 4-Level Cascading Goals
+- **Hierarchy:** `Yearly Goals` → `Monthly Milestones` → `Weekly Sprints` → `Daily Tasks`
+- **Live Rollup:** Completing or editing a Daily Task automatically recalculates progress percentages upward across **Week**, **Month**, and **Year**.
+- **Dashboard Rings:** Four animated circular progress rings for **Today**, **This Week**, **This Month**, and **This Year**.
+- **Interactive Tasks:** Swipe right to complete, swipe left to delete, tag priority (`High`, `Medium`, `Low`), and tap **Lock & Focus** directly on any task.
+
+</td>
+<td width="50%" valign="top">
+
+### 🔒 Strict Lockdown (Calls Allowed)
+- **One-Tap Launch:** Presets (`15m`, `30m`, `1h`, `2h`, `4h`) + custom hours/minutes picker.
+- **Full-Screen Overlay:** OLED-black `WindowManager` (`TYPE_APPLICATION_OVERLAY`) `ComposeView` + `AccessibilityService` guard blocking Back, Home, Recents, Notification Shade, Settings, and other apps.
+- **Incoming Calls Exception:** Automatically hides the overlay during `CALL_STATE_RINGING` and `CALL_STATE_OFFHOOK`, then re-locks instantly on `CALL_STATE_IDLE`.
+- **Anti-Cheat & Reboot Survival:** Uses monotonic `SystemClock.elapsedRealtime()` + Direct-Boot recovery (`LOCKED_BOOT_COMPLETED`).
+- **Friction Emergency Exit:** Requires a continuous **60-second press-and-hold** or typing a randomized **40-character passkey** (paste blocked).
+
+</td>
+</tr>
+</table>
+
+### ⚡ Additional Smart Capabilities
+- **Task-Linked Sessions:** Logs focused minutes directly to the active Daily Task and optionally auto-completes it when the timer finishes.
+- **Recurring Auto-Lock Schedules:** Daily/weekly deep-work or sleep lock windows powered by `AlarmManager.setExactAndAllowWhileIdle()`.
+- **Emergency App Whitelist:** Locked against edits during active sessions; defaults to **Calls Only** with an option to allow up to **2 utility apps** (e.g., Calculator).
+- **Focus Analytics:** Total hours locked, sessions completed, blocked distraction attempts, active/best streaks, 7-day bar chart, and a scrollable 364-day yearly contribution heatmap.
+- **Guided Permission Wizard:** First-launch onboarding with one-tap links to every required Android system setting.
+
+---
+
+## 🧱 Tech Stack & Architecture
+
+| Layer | Technology |
+| :--- | :--- |
+| **UI & Design** | Jetpack Compose, Material 3 (Pure OLED `#000000` / `#0D1117` Dark Theme), Custom Vector Adaptive Icon |
+| **Architecture** | MVVM + Clean Architecture (`data`, `domain`, `di`, `service`, `receiver`, `ui`) |
+| **Concurrency & DI** | Kotlin Coroutines, `StateFlow`, Dagger Hilt |
+| **Persistence** | Room Database, Jetpack DataStore, Direct-Boot Device-Protected Storage |
+| **System Enforcement** | `FOREGROUND_SERVICE_SPECIAL_USE`, `WindowManager` Overlay, `AccessibilityService`, `TelephonyCallback` / `PhoneStateListener`, `DeviceAdminReceiver`, `AlarmManager` |
+
+---
+
+## 🛡️ Permissions Explained
+
+<details>
+<summary>Click to view all Android system permissions used by IronFocus</summary>
 
 | Permission / Capability | Purpose |
 | :--- | :--- |
-| `SYSTEM_ALERT_WINDOW` | Renders the un-dismissible full-screen focus overlay. |
-| `BIND_ACCESSIBILITY_SERVICE` | Blocks switching to distracting apps, Settings, Recents, and Notification Shade while locked. |
-| `READ_PHONE_STATE` | Detects incoming and active phone calls so the overlay hides during calls. |
+| `SYSTEM_ALERT_WINDOW` | Renders the full-screen un-dismissible focus overlay. |
+| `BIND_ACCESSIBILITY_SERVICE` | Detects and blocks switching to distracting apps, Settings, Recents, and Notification Shade while locked. |
+| `READ_PHONE_STATE` | Detects incoming and active phone calls so the overlay hides automatically for calls. |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Prevents OEM battery savers from killing active lockdown timers. |
 | `POST_NOTIFICATIONS` | Shows the persistent foreground lockdown timer notification. |
 | `BIND_DEVICE_ADMIN` | Optional anti-uninstall safeguard while a focus session is active. |
 | `RECEIVE_BOOT_COMPLETED` | Re-engages active locks and recurring schedules after reboot. |
 | `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` | Fires scheduled recurring auto-lock windows on time. |
 
+</details>
+
 ---
 
-## How to Uninstall
+## 📲 Installation & Uninstall
 
-Because **Device Admin** protects against accidental removal during focus sessions, Android blocks uninstalling while IronFocus remains an active Device Administrator:
+### Installing
+1. Download **`IronFocus.apk`** from **[Releases](https://github.com/subranova/ironfocus/releases/latest)**.
+2. Open the `.apk` file on your Android device and allow **Install unknown apps** if prompted.
+3. Complete the **Guided Permission Wizard** on first launch.
 
-- **In-App (v1.0.1+):** Open **IronFocus → Settings → Uninstall & Device Admin** (enabled when no lock session is active) and tap **Uninstall IronFocus**.
+### Uninstalling
+> [!IMPORTANT]
+> Android blocks uninstalling any app while **Device Admin** is active—even when no lock session is running.
+
+- **In-App (`v1.0.1+`):** Open **IronFocus → Settings → Uninstall & Device Admin** (enabled whenever unlocked) and tap **Uninstall IronFocus**.
 - **Via Android Settings:** Go to **Settings → Security & privacy → More security settings → Device admin apps** (or search **Device admin apps**), deactivate **IronFocus**, then uninstall normally.
 
 ---
 
-## Build from Source
+## 🛠️ Build from Source
+
+<details>
+<summary>Click to view local build instructions</summary>
 
 ### Prerequisites
-- JDK 17
-- Android SDK (`compileSdk 35`, `build-tools 35.0.0`)
+- **JDK 17**
+- **Android SDK** (`compileSdk 35`, `build-tools 35.0.0`)
 
-### Build Commands
+### Commands
 1. Clone the repository:
    ```bash
    git clone https://github.com/subranova/ironfocus.git
@@ -98,8 +146,10 @@ Because **Device Admin** protects against accidental removal during focus sessio
    ./gradlew assembleDebug
    ```
    Output: `app/build/outputs/apk/debug/IronFocus-debug.apk`
-3. To build a signed release APK, generate a keystore at `app/ironfocus.jks` using `keytool` (matching `signingConfigs.release` in `app/build.gradle.kts`) and run:
+3. Build a signed release APK (after creating your keystore at `app/ironfocus.jks` via `keytool`):
    ```bash
    ./gradlew assembleRelease
    ```
    Output: `app/build/outputs/apk/release/IronFocus.apk`
+
+</details>
