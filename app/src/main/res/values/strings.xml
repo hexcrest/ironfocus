@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">IronFocus</string>
+    <string name="accessibility_service_description">IronFocus uses Accessibility to enforce strict focus lockdowns by blocking distracting apps, Settings, Recents, and the notification shade while a focus session is active. Incoming phone calls are never blocked.</string>
+    <string name="device_admin_label">IronFocus Anti-Uninstall Protection</string>
+    <string name="device_admin_description">Prevents uninstalling IronFocus while an active focus lockdown session is running.</string>
+</resources>
