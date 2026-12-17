@@ -49,7 +49,7 @@ class LockdownController @Inject constructor(
         val intent = Intent(context, LockdownService::class.java).apply {
             action = LockdownService.ACTION_EMERGENCY_UNLOCK
         }
-        context.startService(intent)
+        runCatching { ContextCompat.startForegroundService(context, intent) }
     }
 
     fun assertOverlay() {
@@ -57,7 +57,7 @@ class LockdownController @Inject constructor(
         val intent = Intent(context, LockdownService::class.java).apply {
             action = LockdownService.ACTION_ASSERT_OVERLAY
         }
-        ContextCompat.startForegroundService(context, intent)
+        runCatching { ContextCompat.startForegroundService(context, intent) }
     }
 
     fun setWhitelistedAppActive(isActive: Boolean) {
@@ -66,7 +66,7 @@ class LockdownController @Inject constructor(
             action = LockdownService.ACTION_SET_WHITELIST_APP_FOREGROUND
             putExtra(LockdownService.EXTRA_WHITELIST_ACTIVE, isActive)
         }
-        context.startService(intent)
+        runCatching { ContextCompat.startForegroundService(context, intent) }
     }
 
     fun getPermissionChecklist(): PermissionChecklistState {

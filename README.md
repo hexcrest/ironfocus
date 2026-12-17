@@ -35,11 +35,11 @@
 
 | Property | Value |
 | :--- | :--- |
-| **Artifact** | `IronFocus.apk` (`v1.0.1`, Build `2`) |
+| **Artifact** | `IronFocus.apk` (`v1.0.2`, Build `3`) |
 | **Android Compatibility** | Android 9.0 Pie (API 28) → Android 15 (API 35) |
 | **Supported ABIs** | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
 | **File Size** | `44,456,534` bytes (~42.4 MB) |
-| **SHA-256** | `712EC351A861ABDF4E7338C81CC4752B388F28E0A3412D5C281F44A836BD429C` |
+| **SHA-256** | `03AB8F8C4147BA140705902A8661357BF02C5C5F8404B550F5D9868DC62ADF92` |
 
 ---
 

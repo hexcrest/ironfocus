@@ -93,6 +93,7 @@ class LockdownService : Service() {
 
     private var isCallActive = false
     private var isWhitelistAppForeground = false
+    private var lastAppliedOverlayHidden: Boolean? = null
 
     private var telephonyCallback: Any? = null
     @Suppress("DEPRECATION")
@@ -357,18 +358,21 @@ class LockdownService : Service() {
         val params = overlayLayoutParams ?: return
 
         val shouldHideFullOverlay = isCallActive || isWhitelistAppForeground
-        if (shouldHideFullOverlay) {
-            container.visibility = View.GONE
-            params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        } else {
-            container.visibility = View.VISIBLE
-            params.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            container.post { applyImmersiveMode(container) }
+        if (lastAppliedOverlayHidden != shouldHideFullOverlay) {
+            lastAppliedOverlayHidden = shouldHideFullOverlay
+            if (shouldHideFullOverlay) {
+                container.visibility = View.GONE
+                params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            } else {
+                container.visibility = View.VISIBLE
+                params.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                container.post { applyImmersiveMode(container) }
+            }
+            runCatching { windowManager.updateViewLayout(container, params) }
         }
-        runCatching { windowManager.updateViewLayout(container, params) }
 
         if (isWhitelistAppForeground && !isCallActive) {
             ensureWhitelistPillAttached()
@@ -449,6 +453,7 @@ class LockdownService : Service() {
         overlayComposeView = null
         overlayContainer = null
         overlayLayoutParams = null
+        lastAppliedOverlayHidden = null
     }
 
     private fun applyImmersiveMode(view: View) {
