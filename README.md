@@ -35,11 +35,11 @@
 
 | Property | Value |
 | :--- | :--- |
-| **Artifact** | `IronFocus.apk` (`v1.0.5`, Build `6`) |
+| **Artifact** | `IronFocus.apk` (`v1.0.6`, Build `7`) |
 | **Android Compatibility** | Android 9.0 Pie (API 28) → Android 16 (API 36) |
 | **Supported ABIs** | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
-| **File Size** | `44,472,950` bytes (~42.4 MB) |
-| **SHA-256** | `B7C092EFC7B6B47A1BF48088C5782FCEF1D9F77CEF539B0F1633C2B8DFE7F0E7` |
+| **File Size** | `44,522,622` bytes (~42.5 MB) |
+| **SHA-256** | `35AF38745DD8A9A7283F3587C13151AAEF78B445CFFFC1E974CA19CEFDEF5561` |
 
 ---
 
@@ -75,6 +75,7 @@
 - **Emergency App Whitelist:** Locked against edits during active sessions; defaults to **Calls Only** with an option to allow up to **2 utility apps** (e.g., Calculator).
 - **Focus Analytics:** Total hours locked, sessions completed, blocked distraction attempts, active/best streaks, 7-day bar chart, and a scrollable 364-day yearly contribution heatmap.
 - **Guided Permission Wizard:** First-launch onboarding with one-tap links to every required Android system setting.
+- **In-App GitHub Updates:** One-tap **Check for Updates** in Settings queries `hexcrest/ironfocus` Releases, downloads the latest `IronFocus.apk` with live progress, and launches the Android installer.
 
 ---
 
@@ -105,6 +106,7 @@
 | `BIND_DEVICE_ADMIN` | Optional anti-uninstall safeguard while a focus session is active. |
 | `RECEIVE_BOOT_COMPLETED` | Re-engages active locks and recurring schedules after reboot. |
 | `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` | Fires scheduled recurring auto-lock windows on time. |
+| `INTERNET` & `REQUEST_INSTALL_PACKAGES` | Checks GitHub Releases for app updates and installs downloaded `IronFocus.apk` packages on user tap. |
 
 </details>
 

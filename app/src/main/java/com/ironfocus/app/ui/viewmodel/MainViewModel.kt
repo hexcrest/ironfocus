@@ -10,8 +10,10 @@ import com.ironfocus.app.data.local.entity.MonthlyMilestoneEntity
 import com.ironfocus.app.data.local.entity.WeeklySprintEntity
 import com.ironfocus.app.data.local.entity.YearlyGoalEntity
 import com.ironfocus.app.data.preferences.LockPreferencesRepository
+import com.ironfocus.app.data.repository.AppUpdateRepository
 import com.ironfocus.app.data.repository.FocusRepository
 import com.ironfocus.app.data.repository.GoalRepository
+import com.ironfocus.app.data.repository.UpdateUiState
 import com.ironfocus.app.domain.model.AnalyticsSummary
 import com.ironfocus.app.domain.model.DashboardRingProgress
 import com.ironfocus.app.domain.model.InstalledAppInfo
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -37,7 +40,8 @@ class MainViewModel @Inject constructor(
     private val goalRepository: GoalRepository,
     private val focusRepository: FocusRepository,
     private val lockPreferencesRepository: LockPreferencesRepository,
-    private val lockdownController: LockdownController
+    private val lockdownController: LockdownController,
+    private val appUpdateRepository: AppUpdateRepository
 ) : ViewModel() {
 
     val dashboardRings: StateFlow<DashboardRingProgress> = goalRepository.observeDashboardRings()
@@ -89,6 +93,9 @@ class MainViewModel @Inject constructor(
 
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppInfo>> = _installedApps.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -250,5 +257,64 @@ class MainViewModel @Inject constructor(
     fun uninstallApp() {
         lockdownController.launchUninstall()
         refreshPermissions()
+    }
+
+    fun checkForUpdates() {
+        if (_updateState.value is UpdateUiState.Checking ||
+            _updateState.value is UpdateUiState.Downloading
+        ) return
+        viewModelScope.launch {
+            _updateState.value = UpdateUiState.Checking
+            _updateState.value = appUpdateRepository.checkForUpdates()
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val current = _updateState.value
+        val available = current as? UpdateUiState.UpdateAvailable ?: return
+        viewModelScope.launch {
+            _updateState.value = UpdateUiState.Downloading(
+                latestVersion = available.latestVersion,
+                progress = 0f,
+                downloadedBytes = 0L,
+                totalBytes = available.fileSizeBytes
+            )
+            val result = appUpdateRepository.downloadApk(
+                downloadUrl = available.downloadUrl,
+                expectedSizeBytes = available.fileSizeBytes
+            ) { downloaded, total, progress ->
+                _updateState.value = UpdateUiState.Downloading(
+                    latestVersion = available.latestVersion,
+                    progress = progress,
+                    downloadedBytes = downloaded,
+                    totalBytes = total
+                )
+            }
+            result.onSuccess { apkFile ->
+                val needsPermission = !appUpdateRepository.canRequestPackageInstalls()
+                _updateState.value = UpdateUiState.ReadyToInstall(
+                    latestVersion = available.latestVersion,
+                    apkPath = apkFile.absolutePath,
+                    needsInstallPermission = needsPermission
+                )
+                appUpdateRepository.launchApkInstaller(apkFile)
+            }.onFailure { err ->
+                _updateState.value = UpdateUiState.Error(
+                    err.localizedMessage ?: "Failed to download update APK."
+                )
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val ready = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
+        val file = File(ready.apkPath)
+        if (!appUpdateRepository.canRequestPackageInstalls()) {
+            _updateState.value = ready.copy(needsInstallPermission = true)
+            appUpdateRepository.openInstallUnknownAppsSettings()
+            return
+        }
+        _updateState.value = ready.copy(needsInstallPermission = false)
+        appUpdateRepository.launchApkInstaller(file)
     }
 }

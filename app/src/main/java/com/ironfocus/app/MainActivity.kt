@@ -88,6 +88,7 @@ private fun IronFocusRootScreen(
     val autoCompleteTask by viewModel.autoCompleteTaskOnFinish.collectAsState()
     val permissions by viewModel.permissions.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var forceWizardOpen by remember { mutableStateOf(false) }
@@ -253,7 +254,11 @@ private fun IronFocusRootScreen(
                     },
                     onRequestDeviceAdmin = { deviceAdminLauncher.launch(viewModel.createDeviceAdminIntent()) },
                     onDeactivateDeviceAdmin = { viewModel.deactivateDeviceAdmin() },
-                    onUninstallApp = { viewModel.uninstallApp() }
+                    onUninstallApp = { viewModel.uninstallApp() },
+                    updateState = updateState,
+                    onCheckForUpdates = { viewModel.checkForUpdates() },
+                    onDownloadAndInstallUpdate = { viewModel.downloadAndInstallUpdate() },
+                    onInstallDownloadedUpdate = { viewModel.installDownloadedUpdate() }
                 )
             }
         }

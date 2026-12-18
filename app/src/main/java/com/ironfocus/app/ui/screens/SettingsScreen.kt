@@ -28,6 +28,9 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,10 +55,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.ironfocus.app.BuildConfig
+import com.ironfocus.app.data.repository.UpdateUiState
 import com.ironfocus.app.domain.model.InstalledAppInfo
 import com.ironfocus.app.domain.model.PermissionChecklistState
 import com.ironfocus.app.domain.model.WhitelistMode
@@ -80,7 +87,11 @@ fun SettingsScreen(
     onRequestNotifications: () -> Unit,
     onRequestDeviceAdmin: () -> Unit,
     onDeactivateDeviceAdmin: () -> Unit,
-    onUninstallApp: () -> Unit
+    onUninstallApp: () -> Unit,
+    updateState: UpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
+    onInstallDownloadedUpdate: () -> Unit
 ) {
     var showAppPicker by remember { mutableStateOf(false) }
 
@@ -275,6 +286,17 @@ fun SettingsScreen(
             }
         }
 
+        // App Updates (GitHub hexcrest/ironfocus)
+        item {
+            AppUpdatesCard(
+                isLocked = isLocked,
+                updateState = updateState,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadAndInstallUpdate = onDownloadAndInstallUpdate,
+                onInstallDownloadedUpdate = onInstallDownloadedUpdate
+            )
+        }
+
         // Device Admin & Uninstall Management (only available when unlocked)
         item {
             Card(
@@ -337,6 +359,224 @@ fun SettingsScreen(
                 showAppPicker = false
             }
         )
+    }
+}
+
+@Composable
+private fun AppUpdatesCard(
+    isLocked: Boolean,
+    updateState: UpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
+    onInstallDownloadedUpdate: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = IronColors.Obsidian),
+        border = BorderStroke(
+            1.dp,
+            if (updateState is UpdateUiState.UpdateAvailable || updateState is UpdateUiState.ReadyToInstall) {
+                IronColors.AmberPrimary.copy(alpha = 0.6f)
+            } else {
+                IronColors.SlateBorder
+            }
+        ),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = IronColors.AmberPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "App Updates",
+                            color = IronColors.SilverText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                            color = IronColors.MutedText,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            when (updateState) {
+                is UpdateUiState.Idle -> {
+                    Text(
+                        text = "Checks GitHub (hexcrest/ironfocus) for newer releases.",
+                        color = IronColors.MutedText,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isLocked,
+                        border = BorderStroke(1.dp, IronColors.AmberPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Check for Updates", color = IronColors.AmberPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                is UpdateUiState.Checking -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = IronColors.AmberPrimary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Checking GitHub releases...",
+                            color = IronColors.SilverText,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                is UpdateUiState.UpToDate -> {
+                    Text(
+                        text = "You are on the latest version (${updateState.latestVersion}).",
+                        color = IronColors.Emerald,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isLocked,
+                        border = BorderStroke(1.dp, IronColors.SlateBorder),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Check Again", color = IronColors.SilverText, fontSize = 12.sp)
+                    }
+                }
+
+                is UpdateUiState.UpdateAvailable -> {
+                    val sizeMb = if (updateState.fileSizeBytes > 0L) {
+                        String.format("%.1f MB", updateState.fileSizeBytes / (1024f * 1024f))
+                    } else {
+                        "APK"
+                    }
+                    Text(
+                        text = "Update available: ${updateState.latestVersion} ($sizeMb)",
+                        color = IronColors.AmberBright,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (updateState.releaseNotes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = updateState.releaseNotes,
+                            color = IronColors.MutedText,
+                            fontSize = 12.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onDownloadAndInstallUpdate,
+                        enabled = !isLocked,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = IronColors.AmberPrimary,
+                            contentColor = IronColors.OledBlack
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Download & Install", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                is UpdateUiState.Downloading -> {
+                    val pct = (updateState.progress * 100).toInt().coerceIn(0, 100)
+                    val downloadedMb = String.format("%.1f", updateState.downloadedBytes / (1024f * 1024f))
+                    val totalMb = if (updateState.totalBytes > 0L) {
+                        String.format(" / %.1f MB", updateState.totalBytes / (1024f * 1024f))
+                    } else " MB"
+
+                    Text(
+                        text = "Downloading ${updateState.latestVersion}... $pct% ($downloadedMb$totalMb)",
+                        color = IronColors.SilverText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { updateState.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = IronColors.AmberPrimary,
+                        trackColor = IronColors.SlateSurface
+                    )
+                }
+
+                is UpdateUiState.ReadyToInstall -> {
+                    Text(
+                        text = if (updateState.needsInstallPermission) {
+                            "Allow 'Install unknown apps' for IronFocus, then tap Install Update."
+                        } else {
+                            "${updateState.latestVersion} downloaded and ready to install."
+                        },
+                        color = IronColors.Emerald,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onInstallDownloadedUpdate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = IronColors.AmberPrimary,
+                            contentColor = IronColors.OledBlack
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Install Update", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                is UpdateUiState.Error -> {
+                    Text(
+                        text = updateState.message,
+                        color = IronColors.Crimson,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isLocked,
+                        border = BorderStroke(1.dp, IronColors.AmberPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Retry Check", color = IronColors.AmberPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
 }
 
