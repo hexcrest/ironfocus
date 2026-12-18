@@ -6,11 +6,11 @@
 
 **Strict Focus Lockdown & 4-Level Cascading Goal Tracker for Android**
 
-[![Release](https://img.shields.io/github/v/release/subranova/ironfocus?style=flat-square&logo=github&label=Release&color=F59E0B)](https://github.com/subranova/ironfocus/releases/latest)
-[![Download APK](https://img.shields.io/badge/Download-IronFocus.apk-F59E0B?style=flat-square&logo=android&logoColor=white)](https://github.com/subranova/ironfocus/releases/latest)
-[![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028--35)-10B981?style=flat-square&logo=android&logoColor=white)](https://github.com/subranova/ironfocus)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://github.com/subranova/ironfocus)
-[![Architecture](https://img.shields.io/badge/Architecture-MVVM%20%2B%20Hilt%20%2B%20Room-38BDF8?style=flat-square)](https://github.com/subranova/ironfocus)
+[![Release](https://img.shields.io/github/v/release/hexcrest/ironfocus?style=flat-square&logo=github&label=Release&color=F59E0B)](https://github.com/hexcrest/ironfocus/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-IronFocus.apk-F59E0B?style=flat-square&logo=android&logoColor=white)](https://github.com/hexcrest/ironfocus/releases/latest)
+[![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028--35)-10B981?style=flat-square&logo=android&logoColor=white)](https://github.com/hexcrest/ironfocus)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://github.com/hexcrest/ironfocus)
+[![Architecture](https://img.shields.io/badge/Architecture-MVVM%20%2B%20Hilt%20%2B%20Room-38BDF8?style=flat-square)](https://github.com/hexcrest/ironfocus)
 
 <p>
   <a href="#-download-prebuilt-apk">Download APK</a> •
@@ -31,7 +31,7 @@
 ## 📦 Download Prebuilt APK
 
 > [!TIP]
-> Grab the signed universal **`IronFocus.apk`** from **[GitHub Releases](https://github.com/subranova/ironfocus/releases/latest)** — one APK runs on any Android 9+ device (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
+> Grab the signed universal **`IronFocus.apk`** from **[GitHub Releases](https://github.com/hexcrest/ironfocus/releases/latest)** — one APK runs on any Android 9+ device (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
 
 | Property | Value |
 | :--- | :--- |
@@ -113,7 +113,7 @@
 ## 📲 Installation & Uninstall
 
 ### Installing
-1. Download **`IronFocus.apk`** from **[Releases](https://github.com/subranova/ironfocus/releases/latest)**.
+1. Download **`IronFocus.apk`** from **[Releases](https://github.com/hexcrest/ironfocus/releases/latest)**.
 2. Open the `.apk` file on your Android device and allow **Install unknown apps** if prompted.
 3. Complete the **Guided Permission Wizard** on first launch.
 
@@ -138,7 +138,7 @@
 ### Commands
 1. Clone the repository:
    ```bash
-   git clone https://github.com/subranova/ironfocus.git
+   git clone https://github.com/hexcrest/ironfocus.git
    cd ironfocus
    ```
 2. Build a debug APK:
