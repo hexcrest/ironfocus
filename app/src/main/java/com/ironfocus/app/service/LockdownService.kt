@@ -6,13 +6,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.PhoneStateListener
@@ -28,6 +32,8 @@ import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.app.NotificationCompat
@@ -38,6 +44,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ironfocus.app.MainActivity
 import com.ironfocus.app.R
 import com.ironfocus.app.data.local.entity.FocusSessionEntity
+import com.ironfocus.app.data.preferences.CrossProcessLockState
 import com.ironfocus.app.data.preferences.LockPreferencesRepository
 import com.ironfocus.app.data.repository.FocusRepository
 import com.ironfocus.app.data.repository.GoalRepository
@@ -49,12 +56,9 @@ import com.ironfocus.app.ui.theme.IronFocusTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
@@ -71,6 +75,10 @@ class LockdownService : Service() {
 
         private const val CHANNEL_ID = "ironfocus_lockdown_channel"
         private const val NOTIFICATION_ID = 7001
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
     }
 
     @Inject lateinit var lockPreferencesRepository: LockPreferencesRepository
@@ -78,7 +86,9 @@ class LockdownService : Service() {
     @Inject lateinit var focusRepository: FocusRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var timerJob: Job? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var timerRunnable: Runnable? = null
+    private var overlayRemainingState by mutableLongStateOf(0L)
 
     private lateinit var windowManager: WindowManager
     private lateinit var telephonyManager: TelephonyManager
@@ -94,6 +104,26 @@ class LockdownService : Service() {
     private var isCallActive = false
     private var isWhitelistAppForeground = false
     private var lastAppliedOverlayHidden: Boolean? = null
+    private var isIpcReceiverRegistered = false
+
+    private val accessibilityIpcReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                CrossProcessLockState.ACTION_ASSERT_OVERLAY_IPC -> {
+                    if (lockPreferencesRepository.isCurrentlyLockedSync()) {
+                        isWhitelistAppForeground = false
+                        ensureOverlayAttached()
+                        updateOverlayVisibility()
+                    }
+                }
+                CrossProcessLockState.ACTION_INCREMENT_BLOCKED_IPC -> {
+                    if (lockPreferencesRepository.isCurrentlyLockedSync()) {
+                        lockPreferencesRepository.incrementBlockedAttempt()
+                    }
+                }
+            }
+        }
+    }
 
     private var telephonyCallback: Any? = null
     @Suppress("DEPRECATION")
@@ -101,9 +131,38 @@ class LockdownService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         createNotificationChannel()
+
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(CrossProcessLockState.ACTION_ASSERT_OVERLAY_IPC)
+                addAction(CrossProcessLockState.ACTION_INCREMENT_BLOCKED_IPC)
+            }
+            ContextCompat.registerReceiver(
+                this,
+                accessibilityIpcReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            isIpcReceiverRegistered = true
+        }
+
+        serviceScope.launch {
+            var lastSignal = 0L
+            lockPreferencesRepository.assertOverlaySignal.collect { signal ->
+                if (signal > lastSignal && signal != 0L) {
+                    lastSignal = signal
+                    if (lockPreferencesRepository.isCurrentlyLockedSync()) {
+                        isWhitelistAppForeground = false
+                        ensureOverlayAttached()
+                        updateOverlayVisibility()
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -145,10 +204,15 @@ class LockdownService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        timerJob?.cancel()
+        isRunning = false
+        stopMonotonicTimerLoop()
+        if (isIpcReceiverRegistered) {
+            runCatching { unregisterReceiver(accessibilityIpcReceiver) }
+            isIpcReceiverRegistered = false
+        }
         val state = lockPreferencesRepository.readPersistedLockState()
         if (state.isLocked) {
-            lockPreferencesRepository.updateRemainingSnapshot(state.remainingMillis)
+            lockPreferencesRepository.updateRemainingSnapshot(state.remainingMillis, persistToDisk = true)
         }
         unregisterCallStateMonitor()
         detachOverlay()
@@ -171,36 +235,47 @@ class LockdownService : Service() {
         }
     }
 
+    private fun stopMonotonicTimerLoop() {
+        timerRunnable?.let { mainHandler.removeCallbacks(it) }
+        timerRunnable = null
+    }
+
     private fun startMonotonicTimerLoop() {
-        timerJob?.cancel()
-        timerJob = serviceScope.launch {
-            var tickCount = 0
-            while (isActive) {
+        stopMonotonicTimerLoop()
+        var tickCount = 0
+        val runnable = object : Runnable {
+            override fun run() {
                 val state = lockPreferencesRepository.readPersistedLockState()
                 if (!state.isLocked) {
                     stopSelf()
-                    break
+                    return
                 }
                 val remaining = (state.endElapsedRealtime - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                lockPreferencesRepository.updateRemainingSnapshot(remaining)
+                overlayRemainingState = remaining
+                val shouldPersist = (tickCount % 40 == 0) // Every ~10 seconds
+                lockPreferencesRepository.updateRemainingSnapshot(remaining, persistToDisk = shouldPersist)
 
-                if (tickCount % 10 == 0) {
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    nm.notify(NOTIFICATION_ID, buildNotification(state.activeTaskTitle, remaining))
+                if (tickCount % 20 == 0) { // Every ~5 seconds
+                    runCatching {
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        nm.notify(NOTIFICATION_ID, buildNotification(state.activeTaskTitle, remaining))
+                    }
                 }
                 tickCount++
 
                 if (remaining <= 0L) {
                     completeAndStopLock(completedNormally = true)
-                    break
+                    return
                 }
-                delay(500L)
+                mainHandler.postDelayed(this, 250L)
             }
         }
+        timerRunnable = runnable
+        mainHandler.post(runnable)
     }
 
     private fun completeAndStopLock(completedNormally: Boolean) {
-        timerJob?.cancel()
+        stopMonotonicTimerLoop()
         val snapshot = lockPreferencesRepository.readPersistedLockState()
         val startedAt = lockPreferencesRepository.getStartedWallAt()
         val endedAt = System.currentTimeMillis()
@@ -212,36 +287,41 @@ class LockdownService : Service() {
         }
         val plannedMinutes = (snapshot.totalDurationMillis / 60_000L).toInt().coerceAtLeast(1)
 
-        lockPreferencesRepository.clearLockSession()
-        isWhitelistAppForeground = false
         detachOverlay()
         detachWhitelistPill()
+        lockPreferencesRepository.clearLockSession()
+        isWhitelistAppForeground = false
 
         serviceScope.launch(Dispatchers.IO) {
-            focusRepository.recordFocusSession(
-                FocusSessionEntity(
-                    taskId = snapshot.activeTaskId,
-                    taskTitle = snapshot.activeTaskTitle,
-                    plannedMinutes = plannedMinutes,
-                    actualMinutes = actualMinutes,
-                    blockedAttempts = snapshot.blockedAttempts,
-                    startedAt = startedAt,
-                    endedAt = endedAt,
-                    completedNormally = completedNormally,
-                    epochDay = LocalDate.now().toEpochDay()
+            try {
+                focusRepository.recordFocusSession(
+                    FocusSessionEntity(
+                        taskId = snapshot.activeTaskId,
+                        taskTitle = snapshot.activeTaskTitle,
+                        plannedMinutes = plannedMinutes,
+                        actualMinutes = actualMinutes,
+                        blockedAttempts = snapshot.blockedAttempts,
+                        startedAt = startedAt,
+                        endedAt = endedAt,
+                        completedNormally = completedNormally,
+                        epochDay = LocalDate.now().toEpochDay()
+                    )
                 )
-            )
-            snapshot.activeTaskId?.let { taskId ->
-                val autoComplete = lockPreferencesRepository.autoCompleteTaskOnFinish.first()
-                if (completedNormally && autoComplete) {
-                    goalRepository.markTaskCompletedById(taskId, actualMinutes)
-                } else {
-                    goalRepository.addFocusedMinutesToTask(taskId, actualMinutes)
+                snapshot.activeTaskId?.let { taskId ->
+                    val autoComplete = lockPreferencesRepository.autoCompleteTaskOnFinish.first()
+                    if (completedNormally && autoComplete) {
+                        goalRepository.markTaskCompletedById(taskId, actualMinutes)
+                    } else {
+                        goalRepository.addFocusedMinutesToTask(taskId, actualMinutes)
+                    }
                 }
-            }
-            launch(Dispatchers.Main.immediate) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+            } catch (_: Throwable) {
+                // Ensure service shutdown always completes cleanly
+            } finally {
+                mainHandler.post {
+                    runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                    runCatching { stopSelf() }
+                }
             }
         }
     }
@@ -252,8 +332,6 @@ class LockdownService : Service() {
 
         val lifecycleOwner = OverlayLifecycleOwner().apply {
             onCreate()
-            onStart()
-            onResume()
         }
         overlayLifecycleOwner = lifecycleOwner
 
@@ -269,7 +347,6 @@ class LockdownService : Service() {
             }
         }.apply {
             isFocusableInTouchMode = true
-            requestFocus()
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
@@ -285,13 +362,13 @@ class LockdownService : Service() {
             setContent {
                 IronFocusTheme {
                     val lockState by lockPreferencesRepository.lockState.collectAsState()
+                    val effectiveState = lockState.copy(
+                        remainingMillis = if (overlayRemainingState > 0L) overlayRemainingState else lockState.remainingMillis
+                    )
                     LockScreenOverlay(
-                        lockState = lockState,
+                        lockState = effectiveState,
                         whitelistedApps = whitelistedApps,
-                        onLaunchWhitelistedApp = { pkg -> launchWhitelistedApp(pkg) },
-                        onEmergencyUnlockCompleted = {
-                            completeAndStopLock(completedNormally = false)
-                        }
+                        onLaunchWhitelistedApp = { pkg -> launchWhitelistedApp(pkg) }
                     )
                 }
             }
@@ -312,7 +389,7 @@ class LockdownService : Service() {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.OPAQUE
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             layoutInDisplayCutoutMode =
@@ -325,7 +402,14 @@ class LockdownService : Service() {
 
         runCatching {
             windowManager.addView(container, params)
-            container.post { applyImmersiveMode(container) }
+            container.post {
+                if (overlayLifecycleOwner === lifecycleOwner) {
+                    lifecycleOwner.onStart()
+                    lifecycleOwner.onResume()
+                    container.requestFocus()
+                    applyImmersiveMode(container)
+                }
+            }
         }
     }
 
@@ -387,8 +471,6 @@ class LockdownService : Service() {
 
         val owner = OverlayLifecycleOwner().apply {
             onCreate()
-            onStart()
-            onResume()
         }
         pillLifecycleOwner = owner
 
@@ -405,8 +487,9 @@ class LockdownService : Service() {
             setContent {
                 IronFocusTheme {
                     val state by lockPreferencesRepository.lockState.collectAsState()
+                    val remaining = if (overlayRemainingState > 0L) overlayRemainingState else state.remainingMillis
                     WhitelistedFloatingPill(
-                        remainingMillis = state.remainingMillis,
+                        remainingMillis = remaining,
                         onReturnToLock = {
                             isWhitelistAppForeground = false
                             updateOverlayVisibility()
@@ -430,25 +513,29 @@ class LockdownService : Service() {
         }
 
         pillContainer = frame
-        runCatching { windowManager.addView(frame, params) }
+        runCatching {
+            windowManager.addView(frame, params)
+            frame.post {
+                owner.onStart()
+                owner.onResume()
+            }
+        }
     }
 
     private fun detachWhitelistPill() {
         val frame = pillContainer ?: return
-        runCatching { windowManager.removeViewImmediate(frame) }
-        pillLifecycleOwner?.onPause()
-        pillLifecycleOwner?.onStop()
-        pillLifecycleOwner?.onDestroy()
+        runCatching { pillLifecycleOwner?.onDestroy() }
+        runCatching { windowManager.removeView(frame) }
         pillLifecycleOwner = null
         pillContainer = null
     }
 
     private fun detachOverlay() {
         val container = overlayContainer ?: return
-        runCatching { windowManager.removeViewImmediate(container) }
-        overlayLifecycleOwner?.onPause()
-        overlayLifecycleOwner?.onStop()
-        overlayLifecycleOwner?.onDestroy()
+        runCatching { overlayLifecycleOwner?.onPause() }
+        runCatching { overlayLifecycleOwner?.onStop() }
+        runCatching { overlayLifecycleOwner?.onDestroy() }
+        runCatching { windowManager.removeView(container) }
         overlayLifecycleOwner = null
         overlayComposeView = null
         overlayContainer = null
@@ -579,7 +666,7 @@ class LockdownService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_ironfocus_emblem)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("IronFocus Locked • $formatted")
             .setContentText("Focusing on: $taskTitle (Incoming calls allowed)")
             .setOngoing(true)

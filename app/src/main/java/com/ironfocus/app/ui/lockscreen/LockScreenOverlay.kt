@@ -1,11 +1,10 @@
 package com.ironfocus.app.ui.lockscreen
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,56 +16,39 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.ironfocus.app.R
 import com.ironfocus.app.domain.model.InstalledAppInfo
 import com.ironfocus.app.domain.model.LockState
 import com.ironfocus.app.ui.theme.IronColors
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private val MOTIVATIONAL_PROMPTS = listOf(
     "Discipline is choosing between what you want now and what you want most.",
@@ -80,19 +62,38 @@ private val MOTIVATIONAL_PROMPTS = listOf(
 fun LockScreenOverlay(
     lockState: LockState,
     whitelistedApps: List<InstalledAppInfo>,
-    onLaunchWhitelistedApp: (String) -> Unit,
-    onEmergencyUnlockCompleted: () -> Unit
+    onLaunchWhitelistedApp: (String) -> Unit
 ) {
-    var showEmergencyDialog by remember { mutableStateOf(false) }
+    var liveRemainingMillis by remember(lockState.endElapsedRealtime, lockState.isLocked) {
+        mutableLongStateOf(lockState.remainingMillis)
+    }
 
-    val totalSec = (lockState.remainingMillis / 1000L).coerceAtLeast(0L)
+    LaunchedEffect(lockState.endElapsedRealtime, lockState.isLocked) {
+        if (lockState.isLocked && lockState.endElapsedRealtime > 0L) {
+            while (true) {
+                liveRemainingMillis =
+                    (lockState.endElapsedRealtime - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                delay(250L)
+            }
+        } else {
+            liveRemainingMillis = lockState.remainingMillis
+        }
+    }
+
+    val effectiveRemaining = if (lockState.endElapsedRealtime > 0L) {
+        liveRemainingMillis
+    } else {
+        lockState.remainingMillis
+    }
+
+    val totalSec = (effectiveRemaining / 1000L).coerceAtLeast(0L)
     val hours = totalSec / 3600
     val minutes = (totalSec % 3600) / 60
     val seconds = totalSec % 60
     val countdownText = String.format("%02d:%02d:%02d", hours, minutes, seconds)
 
     val progressFraction = if (lockState.totalDurationMillis > 0L) {
-        1f - (lockState.remainingMillis.toFloat() / lockState.totalDurationMillis.toFloat()).coerceIn(0f, 1f)
+        1f - (effectiveRemaining.toFloat() / lockState.totalDurationMillis.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
     val promptIndex = ((totalSec / 45L) % MOTIVATIONAL_PROMPTS.size).toInt()
@@ -259,7 +260,7 @@ fun LockScreenOverlay(
                 )
             }
 
-            // Bottom: Optional Whitelisted Utility Apps + Hidden Friction Emergency Exit
+            // Bottom: Optional Whitelisted Utility Apps + Strict Lock Footer
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
@@ -290,30 +291,17 @@ fun LockScreenOverlay(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                 }
 
                 Text(
-                    text = "Emergency Unlock",
+                    text = "Strict mode active • Unlocks automatically when timer ends",
                     color = Color(0xFF475569),
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showEmergencyDialog = true }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center
                 )
             }
         }
-    }
-
-    if (showEmergencyDialog) {
-        EmergencyFrictionDialog(
-            onDismiss = { showEmergencyDialog = false },
-            onUnlocked = {
-                showEmergencyDialog = false
-                onEmergencyUnlockCompleted()
-            }
-        )
     }
 }
 
@@ -349,213 +337,6 @@ fun WhitelistedFloatingPill(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
-        }
-    }
-}
-
-@Composable
-private fun EmergencyFrictionDialog(
-    onDismiss: () -> Unit,
-    onUnlocked: () -> Unit
-) {
-    var selectedMode by remember { mutableIntStateOf(0) } // 0 = 60s Hold, 1 = 40-char String
-    var holdProgress by remember { mutableFloatStateOf(0f) }
-    var isHolding by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
-    var holdJob by remember { mutableStateOf<Job?>(null) }
-
-    val challengeString = remember {
-        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%"
-        (1..40).map { chars.random() }.joinToString("")
-    }
-    var typedInput by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = IronColors.Obsidian),
-            border = BorderStroke(1.dp, IronColors.Crimson.copy(alpha = 0.6f)),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = IronColors.Crimson
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Emergency Exit",
-                        color = IronColors.SilverText,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Breaking focus early requires intentional friction.",
-                    color = IronColors.MutedText,
-                    fontSize = 13.sp
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                TabRow(
-                    selectedTabIndex = selectedMode,
-                    containerColor = IronColors.SlateSurface,
-                    contentColor = IronColors.AmberPrimary
-                ) {
-                    Tab(
-                        selected = selectedMode == 0,
-                        onClick = { selectedMode = 0 },
-                        text = { Text("60s Hold", fontSize = 13.sp) }
-                    )
-                    Tab(
-                        selected = selectedMode == 1,
-                        onClick = { selectedMode = 1 },
-                        text = { Text("40-Char Key", fontSize = 13.sp) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                if (selectedMode == 0) {
-                    val remainingHoldSec = ((1f - holdProgress) * 60f).toInt().coerceIn(0, 60)
-                    Text(
-                        text = if (isHolding) {
-                            "Keep holding without lifting... ${remainingHoldSec}s left"
-                        } else {
-                            "Press and hold continuously for 60 full seconds."
-                        },
-                        color = if (isHolding) IronColors.AmberBright else IronColors.SilverText,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { holdProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = IronColors.Crimson,
-                        trackColor = IronColors.SlateSurface
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isHolding) IronColors.Crimson else Color(0xFF3F1315))
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    isHolding = true
-                                    holdJob?.cancel()
-                                    holdJob = coroutineScope.launch {
-                                        val start = System.currentTimeMillis()
-                                        val targetMs = 60_000L
-                                        while (true) {
-                                            val elapsed = System.currentTimeMillis() - start
-                                            val p = (elapsed.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f)
-                                            holdProgress = p
-                                            if (p >= 1f) {
-                                                onUnlocked()
-                                                break
-                                            }
-                                            delay(50L)
-                                        }
-                                    }
-                                    do {
-                                        val event = awaitPointerEvent()
-                                    } while (event.changes.any { it.pressed })
-
-                                    // Finger lifted early -> reset!
-                                    holdJob?.cancel()
-                                    isHolding = false
-                                    holdProgress = 0f
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isHolding) "HOLDING (${(holdProgress * 100).toInt()}%)" else "PRESS & HOLD 60 SECONDS",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "Type this exact 40-character string (no paste):",
-                        color = IronColors.MutedText,
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        color = IronColors.SlateSurface,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, IronColors.SlateBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = challengeString,
-                            color = IronColors.AmberBright,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = typedInput,
-                        onValueChange = { next ->
-                            // Reject bulk paste (>2 chars inserted at once)
-                            if (next.length - typedInput.length <= 2) {
-                                typedInput = next
-                            }
-                        },
-                        placeholder = { Text("Type 40 characters...", fontSize = 13.sp) },
-                        singleLine = false,
-                        maxLines = 3,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = IronColors.AmberPrimary,
-                            unfocusedBorderColor = IronColors.SlateBorder,
-                            focusedTextColor = IronColors.SilverText,
-                            unfocusedTextColor = IronColors.SilverText
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "${typedInput.length} / 40 characters",
-                        color = IronColors.MutedText,
-                        fontSize = 11.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onUnlocked,
-                        enabled = typedInput == challengeString,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = IronColors.Crimson,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Confirm Emergency Unlock")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text("Return to Focus", color = IronColors.AmberPrimary)
-                }
-            }
         }
     }
 }

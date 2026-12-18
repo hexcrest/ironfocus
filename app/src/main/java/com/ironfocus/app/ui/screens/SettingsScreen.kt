@@ -19,9 +19,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,6 +73,12 @@ fun SettingsScreen(
     onWhitelistedPackagesChange: (Set<String>) -> Unit,
     onAutoCompleteTaskChange: (Boolean) -> Unit,
     onOpenWizard: () -> Unit,
+    onRequestOverlay: () -> Unit,
+    onRequestAccessibility: () -> Unit,
+    onRequestBattery: () -> Unit,
+    onRequestPhoneState: () -> Unit,
+    onRequestNotifications: () -> Unit,
+    onRequestDeviceAdmin: () -> Unit,
     onDeactivateDeviceAdmin: () -> Unit,
     onUninstallApp: () -> Unit
 ) {
@@ -106,21 +119,21 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    PermissionBadgeRow("Overlay Screen", permissions.overlayGranted)
-                    PermissionBadgeRow("Accessibility Guard", permissions.accessibilityGranted)
-                    PermissionBadgeRow("Incoming Call Listener", permissions.phoneStateGranted)
-                    PermissionBadgeRow("Battery Unrestricted", permissions.batteryOptimizationIgnored)
-                    PermissionBadgeRow("Notifications", permissions.notificationsGranted)
-                    PermissionBadgeRow("Device Admin Anti-Uninstall", permissions.deviceAdminActive)
                     Spacer(modifier = Modifier.height(10.dp))
+                    PermissionBadgeRow("Overlay Screen", Icons.Default.Layers, permissions.overlayGranted, onRequestOverlay)
+                    PermissionBadgeRow("Accessibility Guard", Icons.Default.AccessibilityNew, permissions.accessibilityGranted, onRequestAccessibility)
+                    PermissionBadgeRow("Incoming Call Listener", Icons.Default.Call, permissions.phoneStateGranted, onRequestPhoneState)
+                    PermissionBadgeRow("Battery Unrestricted", Icons.Default.BatteryChargingFull, permissions.batteryOptimizationIgnored, onRequestBattery)
+                    PermissionBadgeRow("Notifications", Icons.Default.NotificationsActive, permissions.notificationsGranted, onRequestNotifications)
+                    PermissionBadgeRow("Device Admin Anti-Uninstall", Icons.Default.AdminPanelSettings, permissions.deviceAdminActive, onRequestDeviceAdmin)
+                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = onOpenWizard,
                         border = BorderStroke(1.dp, IronColors.AmberPrimary),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Open Guided Permission Wizard", color = IronColors.AmberPrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Open Guided Permission Manager", color = IronColors.AmberPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -328,27 +341,50 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun PermissionBadgeRow(label: String, granted: Boolean) {
+private fun PermissionBadgeRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    granted: Boolean,
+    onActionClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .clickable(enabled = !granted) { onActionClick() }
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = IronColors.MutedText, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (granted) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = IronColors.Emerald,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Enabled", color = IronColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            } else {
-                Text("Missing", color = IronColors.AmberBright, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (granted) IronColors.Emerald else IronColors.AmberPrimary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(label, color = IronColors.SilverText, fontSize = 13.sp)
+        }
+        Surface(
+            color = if (granted) IronColors.Emerald.copy(alpha = 0.14f) else IronColors.AmberPrimary.copy(alpha = 0.15f),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (granted) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = IronColors.Emerald,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Enabled", color = IronColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                } else {
+                    Text("Tap to Enable", color = IronColors.AmberBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

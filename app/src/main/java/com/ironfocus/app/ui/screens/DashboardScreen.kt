@@ -52,10 +52,11 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,7 +65,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,16 +94,24 @@ fun DashboardScreen(
     analytics: AnalyticsSummary,
     permissions: PermissionChecklistState,
     defaultLockMinutes: Int,
-    onStartPhoneLock: (Int) -> Unit,
-    onStartTaskLock: (DailyTaskEntity, Int) -> Unit,
+    onStartPhoneLock: (Long) -> Unit,
+    onStartTaskLock: (DailyTaskEntity, Long) -> Unit,
     onAddTask: (title: String, notes: String, priority: TaskPriority, sprintId: Long?) -> Unit,
     onUpdateTask: (DailyTaskEntity) -> Unit,
     onToggleTask: (DailyTaskEntity, Boolean) -> Unit,
     onDeleteTask: (DailyTaskEntity) -> Unit,
     onOpenPermissionsWizard: () -> Unit
 ) {
-    val presets = listOf(15 to "15m", 30 to "30m", 60 to "1h", 120 to "2h", 240 to "4h")
-    var selectedMinutes by remember(defaultLockMinutes) { mutableIntStateOf(defaultLockMinutes) }
+    val presets = listOf(
+        900L to "15m",
+        1800L to "30m",
+        3600L to "1h",
+        7200L to "2h",
+        14400L to "4h"
+    )
+    var selectedSeconds by remember(defaultLockMinutes) {
+        mutableLongStateOf(defaultLockMinutes.coerceAtLeast(1) * 60L)
+    }
     var showCustomPicker by remember { mutableStateOf(false) }
     var showTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<DailyTaskEntity?>(null) }
@@ -304,11 +316,11 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        presets.forEach { (mins, label) ->
-                            val selected = selectedMinutes == mins
+                        presets.forEach { (secs, label) ->
+                            val selected = selectedSeconds == secs
                             FilterChip(
                                 selected = selected,
-                                onClick = { selectedMinutes = mins },
+                                onClick = { selectedSeconds = secs },
                                 label = {
                                     Text(
                                         text = label,
@@ -328,13 +340,13 @@ fun DashboardScreen(
                                 )
                             )
                         }
-                        val isCustom = presets.none { it.first == selectedMinutes }
+                        val isCustom = presets.none { it.first == selectedSeconds }
                         FilterChip(
                             selected = isCustom,
                             onClick = { showCustomPicker = true },
                             label = {
                                 Text(
-                                    text = if (isCustom) formatDurationLabel(selectedMinutes) else "Custom",
+                                    text = if (isCustom) formatDurationSecondsLabel(selectedSeconds) else "Custom",
                                     fontWeight = if (isCustom) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
@@ -350,7 +362,7 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Button(
-                        onClick = { attemptLock { onStartPhoneLock(selectedMinutes) } },
+                        onClick = { attemptLock { onStartPhoneLock(selectedSeconds) } },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = IronColors.AmberPrimary,
                             contentColor = IronColors.OledBlack
@@ -367,7 +379,7 @@ fun DashboardScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Lock Phone for ${formatDurationLabel(selectedMinutes)}",
+                            text = "Lock Phone for ${formatDurationSecondsLabel(selectedSeconds)}",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
@@ -495,7 +507,7 @@ fun DashboardScreen(
                         },
                         onDelete = { onDeleteTask(task) },
                         onLockAndFocus = {
-                            attemptLock { onStartTaskLock(task, selectedMinutes) }
+                            attemptLock { onStartTaskLock(task, selectedSeconds) }
                         }
                     )
                 }
@@ -539,10 +551,10 @@ fun DashboardScreen(
 
     if (showCustomPicker) {
         CustomDurationDialog(
-            initialMinutes = selectedMinutes,
+            initialSeconds = selectedSeconds,
             onDismiss = { showCustomPicker = false },
-            onConfirm = { mins ->
-                selectedMinutes = mins
+            onConfirm = { secs ->
+                selectedSeconds = secs
                 showCustomPicker = false
             }
         )
@@ -754,12 +766,22 @@ private fun DailyTaskCard(
 
 @Composable
 private fun CustomDurationDialog(
-    initialMinutes: Int,
+    initialSeconds: Long,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit
+    onConfirm: (Long) -> Unit
 ) {
-    var hours by remember { mutableIntStateOf(initialMinutes / 60) }
-    var minutes by remember { mutableIntStateOf(initialMinutes % 60) }
+    val initH = (initialSeconds / 3600L).toInt().coerceIn(0, 23)
+    val initM = ((initialSeconds % 3600L) / 60L).toInt().coerceIn(0, 59)
+    val initS = (initialSeconds % 60L).toInt().coerceIn(0, 59)
+
+    var hoursText by remember { mutableStateOf(initH.toString()) }
+    var minutesText by remember { mutableStateOf(initM.toString()) }
+    var secondsText by remember { mutableStateOf(initS.toString()) }
+
+    val hVal = hoursText.toIntOrNull()?.coerceIn(0, 23) ?: 0
+    val mVal = minutesText.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    val sVal = secondsText.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    val totalSeconds = (hVal * 3600L + mVal * 60L + sVal).coerceAtLeast(1L)
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -777,31 +799,73 @@ private fun CustomDurationDialog(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Enter any hours, minutes, and seconds",
+                    color = IronColors.MutedText,
+                    fontSize = 12.sp
+                )
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StepperColumn(
+                    DurationFieldColumn(
                         label = "Hours",
-                        value = hours,
-                        onDecrement = { if (hours > 0) hours-- },
-                        onIncrement = { if (hours < 12) hours++ }
-                    )
-                    Text(":", color = IronColors.AmberPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    StepperColumn(
-                        label = "Minutes",
-                        value = minutes,
+                        textValue = hoursText,
+                        onTextChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(2)
+                            hoursText = if (digits.isEmpty()) "" else digits.toInt().coerceAtMost(23).toString()
+                        },
                         onDecrement = {
-                            minutes = if (minutes >= 5) minutes - 5 else 55
+                            val next = if (hVal > 0) hVal - 1 else 23
+                            hoursText = next.toString()
                         },
                         onIncrement = {
-                            minutes = (minutes + 5) % 60
-                        }
+                            val next = (hVal + 1) % 24
+                            hoursText = next.toString()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(":", color = IronColors.AmberPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    DurationFieldColumn(
+                        label = "Min",
+                        textValue = minutesText,
+                        onTextChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(2)
+                            minutesText = if (digits.isEmpty()) "" else digits.toInt().coerceAtMost(59).toString()
+                        },
+                        onDecrement = {
+                            val next = if (mVal > 0) mVal - 1 else 59
+                            minutesText = next.toString()
+                        },
+                        onIncrement = {
+                            val next = (mVal + 1) % 60
+                            minutesText = next.toString()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(":", color = IronColors.AmberPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    DurationFieldColumn(
+                        label = "Sec",
+                        textValue = secondsText,
+                        onTextChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(2)
+                            secondsText = if (digits.isEmpty()) "" else digits.toInt().coerceAtMost(59).toString()
+                        },
+                        onDecrement = {
+                            val next = if (sVal > 0) sVal - 1 else 59
+                            secondsText = next.toString()
+                        },
+                        onIncrement = {
+                            val next = (sVal + 1) % 60
+                            secondsText = next.toString()
+                        },
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Spacer(modifier = Modifier.height(18.dp))
-                val total = (hours * 60 + minutes).coerceAtLeast(1)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -810,13 +874,13 @@ private fun CustomDurationDialog(
                         Text("Cancel", color = IronColors.MutedText)
                     }
                     Button(
-                        onClick = { onConfirm(total) },
+                        onClick = { onConfirm(totalSeconds) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = IronColors.AmberPrimary,
                             contentColor = IronColors.OledBlack
                         )
                     ) {
-                        Text("Set ${formatDurationLabel(total)}", fontWeight = FontWeight.Bold)
+                        Text("Set ${formatDurationSecondsLabel(totalSeconds)}", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -825,27 +889,60 @@ private fun CustomDurationDialog(
 }
 
 @Composable
-private fun StepperColumn(
+private fun DurationFieldColumn(
     label: String,
-    value: Int,
+    textValue: String,
+    onTextChange: (String) -> Unit,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = IronColors.MutedText, fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedButton(onClick = onIncrement, shape = RoundedCornerShape(10.dp)) {
-            Text("+", color = IronColors.AmberPrimary, fontSize = 18.sp)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = IronColors.MutedText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Spacer(modifier = Modifier.height(4.dp))
+        OutlinedButton(
+            onClick = onIncrement,
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+        ) {
+            Text("+", color = IronColors.AmberPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
-        Text(
-            text = String.format("%02d", value),
-            color = IronColors.SilverText,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 8.dp)
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedTextField(
+            value = textValue,
+            onValueChange = onTextChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            textStyle = TextStyle(
+                color = IronColors.SilverText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = IronColors.AmberPrimary,
+                unfocusedBorderColor = IronColors.SlateBorder,
+                focusedContainerColor = IronColors.SlateSurface,
+                unfocusedContainerColor = IronColors.SlateSurface
+            ),
+            modifier = Modifier.fillMaxWidth()
         )
-        OutlinedButton(onClick = onDecrement, shape = RoundedCornerShape(10.dp)) {
-            Text("-", color = IronColors.AmberPrimary, fontSize = 18.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedButton(
+            onClick = onDecrement,
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+        ) {
+            Text("-", color = IronColors.AmberPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -970,4 +1067,16 @@ fun formatDurationLabel(minutes: Int): String {
         h > 0 -> "${h}h"
         else -> "${m}m"
     }
+}
+
+fun formatDurationSecondsLabel(totalSeconds: Long): String {
+    val h = totalSeconds / 3600L
+    val m = (totalSeconds % 3600L) / 60L
+    val s = totalSeconds % 60L
+    val parts = buildList {
+        if (h > 0) add("${h}h")
+        if (m > 0) add("${m}m")
+        if (s > 0 || isEmpty()) add("${s}s")
+    }
+    return parts.joinToString(" ")
 }

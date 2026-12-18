@@ -35,11 +35,11 @@
 
 | Property | Value |
 | :--- | :--- |
-| **Artifact** | `IronFocus.apk` (`v1.0.2`, Build `3`) |
-| **Android Compatibility** | Android 9.0 Pie (API 28) → Android 15 (API 35) |
+| **Artifact** | `IronFocus.apk` (`v1.0.5`, Build `6`) |
+| **Android Compatibility** | Android 9.0 Pie (API 28) → Android 16 (API 36) |
 | **Supported ABIs** | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
-| **File Size** | `44,456,534` bytes (~42.4 MB) |
-| **SHA-256** | `03AB8F8C4147BA140705902A8661357BF02C5C5F8404B550F5D9868DC62ADF92` |
+| **File Size** | `44,472,950` bytes (~42.4 MB) |
+| **SHA-256** | `B7C092EFC7B6B47A1BF48088C5782FCEF1D9F77CEF539B0F1633C2B8DFE7F0E7` |
 
 ---
 
@@ -59,11 +59,11 @@
 <td width="50%" valign="top">
 
 ### 🔒 Strict Lockdown (Calls Allowed)
-- **One-Tap Launch:** Presets (`15m`, `30m`, `1h`, `2h`, `4h`) + custom hours/minutes picker.
-- **Full-Screen Overlay:** OLED-black `WindowManager` (`TYPE_APPLICATION_OVERLAY`) `ComposeView` + `AccessibilityService` guard blocking Back, Home, Recents, Notification Shade, Settings, and other apps.
+- **One-Tap & Custom Launch:** Presets (`15m`, `30m`, `1h`, `2h`, `4h`) + custom **Hours : Minutes : Seconds** picker down to 1 second.
+- **Full-Screen Overlay:** OLED-black `WindowManager` (`TYPE_APPLICATION_OVERLAY`) `ComposeView` + isolated `:accessibility` process guard blocking Back, Home, Recents, Notification Shade, Settings, and other apps.
 - **Incoming Calls Exception:** Automatically hides the overlay during `CALL_STATE_RINGING` and `CALL_STATE_OFFHOOK`, then re-locks instantly on `CALL_STATE_IDLE`.
 - **Anti-Cheat & Reboot Survival:** Uses monotonic `SystemClock.elapsedRealtime()` + Direct-Boot recovery (`LOCKED_BOOT_COMPLETED`).
-- **Friction Emergency Exit:** Requires a continuous **60-second press-and-hold** or typing a randomized **40-character passkey** (paste blocked).
+- **Unbreakable Timer Mode:** No early cancel button during active lockdowns—device unlocks automatically when the countdown finishes.
 
 </td>
 </tr>

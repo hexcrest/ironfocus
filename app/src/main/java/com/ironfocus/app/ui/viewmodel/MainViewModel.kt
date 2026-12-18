@@ -108,20 +108,20 @@ class MainViewModel @Inject constructor(
         _permissions.value = lockdownController.getPermissionChecklist()
     }
 
-    fun startPhoneLock(durationMinutes: Int) {
+    fun startPhoneLock(durationSeconds: Long) {
         val todayPct = (dashboardRings.value.todayProgress * 100f).roundToInt()
-        lockdownController.startLock(
-            durationMinutes = durationMinutes,
+        lockdownController.startLockSeconds(
+            durationSeconds = durationSeconds,
             taskId = null,
             taskTitle = "Deep Focus Lockdown",
             todayProgressPercent = todayPct
         )
     }
 
-    fun startTaskFocusLock(task: DailyTaskEntity, durationMinutes: Int) {
+    fun startTaskFocusLock(task: DailyTaskEntity, durationSeconds: Long) {
         val todayPct = (dashboardRings.value.todayProgress * 100f).roundToInt()
-        lockdownController.startLock(
-            durationMinutes = durationMinutes,
+        lockdownController.startLockSeconds(
+            durationSeconds = durationSeconds,
             taskId = task.id,
             taskTitle = task.title,
             todayProgressPercent = todayPct
@@ -239,6 +239,7 @@ class MainViewModel @Inject constructor(
     fun openAccessibilitySettings() = lockdownController.openAccessibilitySettings()
     fun openBatteryOptimizationSettings() = lockdownController.openBatteryOptimizationSettings()
     fun openNotificationSettings() = lockdownController.openNotificationSettings()
+    fun openAppDetailsSettings() = lockdownController.openAppDetailsSettings()
     fun createDeviceAdminIntent(): Intent = lockdownController.createDeviceAdminIntent()
 
     fun deactivateDeviceAdmin() {

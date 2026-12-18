@@ -59,6 +59,13 @@ class LockPreferencesRepository @Inject constructor(
     private val _lockState = MutableStateFlow(readPersistedLockState())
     val lockState: StateFlow<LockState> = _lockState.asStateFlow()
 
+    private val _assertOverlaySignal = MutableStateFlow(0L)
+    val assertOverlaySignal: StateFlow<Long> = _assertOverlaySignal.asStateFlow()
+
+    fun emitAssertOverlaySignal() {
+        _assertOverlaySignal.value = SystemClock.elapsedRealtime()
+    }
+
     val onboardingCompleted: Flow<Boolean> = context.ironFocusDataStore.data.map { prefs ->
         prefs[DS_ONBOARDING_DONE] ?: false
     }
@@ -88,6 +95,7 @@ class LockPreferencesRepository @Inject constructor(
         if (isCurrentlyLockedSync()) return
         context.ironFocusDataStore.edit { it[DS_WHITELIST_MODE] = mode.name }
         deviceProtectedPrefs.edit().putString(KEY_WHITELIST_MODE_SYNC, mode.name).apply()
+        syncCrossProcessState()
     }
 
     suspend fun setWhitelistedPackages(packages: Set<String>) {
@@ -95,6 +103,7 @@ class LockPreferencesRepository @Inject constructor(
         val capped = packages.take(2).toSet()
         context.ironFocusDataStore.edit { it[DS_WHITELIST_PACKAGES] = capped }
         deviceProtectedPrefs.edit().putStringSet(KEY_WHITELIST_PKGS_SYNC, capped).apply()
+        syncCrossProcessState()
     }
 
     suspend fun setDefaultLockMinutes(minutes: Int) {
@@ -149,22 +158,26 @@ class LockPreferencesRepository @Inject constructor(
             isCallActive = _lockState.value.isCallActive,
             todayProgressPercent = todayProgressPercent
         )
+        syncCrossProcessState()
     }
 
-    fun updateRemainingSnapshot(remainingMillis: Long) {
+    fun updateRemainingSnapshot(remainingMillis: Long, persistToDisk: Boolean = true) {
         if (!isCurrentlyLockedSync()) return
-        deviceProtectedPrefs.edit()
-            .putLong(KEY_REMAINING_SNAPSHOT, remainingMillis.coerceAtLeast(0L))
-            .apply()
+        val safeRemaining = remainingMillis.coerceAtLeast(0L)
+        if (persistToDisk) {
+            deviceProtectedPrefs.edit()
+                .putLong(KEY_REMAINING_SNAPSHOT, safeRemaining)
+                .apply()
+        }
         _lockState.value = _lockState.value.copy(
-            remainingMillis = remainingMillis.coerceAtLeast(0L)
+            remainingMillis = safeRemaining
         )
     }
 
     fun restoreAfterReboot(): Boolean {
         if (!deviceProtectedPrefs.getBoolean(KEY_IS_LOCKED, false)) return false
         val remaining = deviceProtectedPrefs.getLong(KEY_REMAINING_SNAPSHOT, 0L)
-        if (remaining <= 1000L) {
+        if (remaining <= 0L) {
             clearLockSession()
             return false
         }
@@ -173,6 +186,7 @@ class LockPreferencesRepository @Inject constructor(
             .putLong(KEY_END_ELAPSED, newEnd)
             .commit()
         _lockState.value = readPersistedLockState()
+        syncCrossProcessState()
         return true
     }
 
@@ -185,6 +199,7 @@ class LockPreferencesRepository @Inject constructor(
 
     fun setCallActive(active: Boolean) {
         _lockState.value = _lockState.value.copy(isCallActive = active)
+        syncCrossProcessState()
     }
 
     fun updateTodayProgressPercent(percent: Int) {
@@ -204,6 +219,21 @@ class LockPreferencesRepository @Inject constructor(
             .putInt(KEY_BLOCKED_ATTEMPTS, 0)
             .commit()
         _lockState.value = LockState(isLocked = false)
+        syncCrossProcessState()
+    }
+
+    private fun syncCrossProcessState() {
+        val state = readPersistedLockState()
+        CrossProcessLockState.write(
+            context = context,
+            snapshot = LockIpcSnapshot(
+                isLocked = state.isLocked,
+                endElapsedRealtime = state.endElapsedRealtime,
+                isCallActive = _lockState.value.isCallActive,
+                whitelistMode = getWhitelistModeSync(),
+                whitelistPackages = getWhitelistedPackagesSync()
+            )
+        )
     }
 
     fun readPersistedLockState(): LockState {

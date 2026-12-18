@@ -140,6 +140,7 @@ private fun IronFocusRootScreen(
             onRequestDeviceAdmin = {
                 deviceAdminLauncher.launch(viewModel.createDeviceAdminIntent())
             },
+            onOpenAppInfo = { viewModel.openAppDetailsSettings() },
             onFinish = {
                 viewModel.completeOnboarding()
                 forceWizardOpen = false
@@ -186,8 +187,8 @@ private fun IronFocusRootScreen(
                     analytics = analytics,
                     permissions = permissions,
                     defaultLockMinutes = defaultLockMinutes,
-                    onStartPhoneLock = { mins -> viewModel.startPhoneLock(mins) },
-                    onStartTaskLock = { task, mins -> viewModel.startTaskFocusLock(task, mins) },
+                    onStartPhoneLock = { secs -> viewModel.startPhoneLock(secs) },
+                    onStartTaskLock = { task, secs -> viewModel.startTaskFocusLock(task, secs) },
                     onAddTask = { title, notes, priority, sprintId ->
                         viewModel.addDailyTask(title, notes, priority, sprintId)
                     },
@@ -239,6 +240,18 @@ private fun IronFocusRootScreen(
                     onWhitelistedPackagesChange = { viewModel.setWhitelistedPackages(it) },
                     onAutoCompleteTaskChange = { viewModel.setAutoCompleteTaskOnFinish(it) },
                     onOpenWizard = { forceWizardOpen = true },
+                    onRequestOverlay = { viewModel.openOverlaySettings() },
+                    onRequestAccessibility = { viewModel.openAccessibilitySettings() },
+                    onRequestBattery = { viewModel.openBatteryOptimizationSettings() },
+                    onRequestPhoneState = { phonePermLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
+                    onRequestNotifications = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.openNotificationSettings()
+                        }
+                    },
+                    onRequestDeviceAdmin = { deviceAdminLauncher.launch(viewModel.createDeviceAdminIntent()) },
                     onDeactivateDeviceAdmin = { viewModel.deactivateDeviceAdmin() },
                     onUninstallApp = { viewModel.uninstallApp() }
                 )

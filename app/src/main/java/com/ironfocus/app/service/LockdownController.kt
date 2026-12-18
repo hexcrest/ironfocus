@@ -32,7 +32,21 @@ class LockdownController @Inject constructor(
         taskTitle: String = "Deep Focus Session",
         todayProgressPercent: Int = 0
     ) {
-        val durationMillis = durationMinutes.coerceIn(1, 720) * 60_000L
+        startLockSeconds(
+            durationSeconds = durationMinutes.coerceIn(1, 720) * 60L,
+            taskId = taskId,
+            taskTitle = taskTitle,
+            todayProgressPercent = todayProgressPercent
+        )
+    }
+
+    fun startLockSeconds(
+        durationSeconds: Long,
+        taskId: Long? = null,
+        taskTitle: String = "Deep Focus Session",
+        todayProgressPercent: Int = 0
+    ) {
+        val durationMillis = durationSeconds.coerceIn(1L, 86_400L) * 1_000L
         lockPreferencesRepository.startLockSession(
             durationMillis = durationMillis,
             taskId = taskId,
@@ -54,6 +68,10 @@ class LockdownController @Inject constructor(
 
     fun assertOverlay() {
         if (!lockPreferencesRepository.isCurrentlyLockedSync()) return
+        if (LockdownService.isRunning) {
+            lockPreferencesRepository.emitAssertOverlaySignal()
+            return
+        }
         val intent = Intent(context, LockdownService::class.java).apply {
             action = LockdownService.ACTION_ASSERT_OVERLAY
         }
@@ -141,6 +159,14 @@ class LockdownController @Inject constructor(
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        context.startActivity(intent)
+    }
+
+    fun openAppDetailsSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 
